@@ -59,8 +59,27 @@ k = 20, λ = 0.05, 10 iterations, seed 42.
 The synthetic data has noise of 0.4 stars plus half-star rounding. A test RMSE
 near 0.45 means the engine recovers almost all of the hidden structure.
 
-**To do on the team laptop:** run `train` on ml-100k, ml-1m and ml-10m and
-paste the times and RMSE values here. NFR-3 expects a test RMSE below 0.95 on ml-1m.
+## Results on MovieLens (team laptop, Windows, MinGW g++ -O2)
+
+Settings: k = 20, λ = 0.05, 10 iterations, 90/10 split, seed 42. Times are
+for training only; loading the file is listed separately.
+
+| Dataset | Ratings | Users × movies | Load | Train | Per iteration (user / movie step) | Final test RMSE |
+| --- | --- | --- | --- | --- | --- | --- |
+| ml-100k | 100,000 | 943 × 1,682 | 0.04 s | 0.19 s | 0.006 / 0.010 s | 0.9553 |
+| ml-1m | 1,000,209 | 6,040 × 3,706 | 0.32 s | 1.62 s | 0.055 / 0.095 s | **0.8516** |
+| ml-10m | 10,000,054 | 69,878 × 10,677 | 3.97 s | 16.69 s | 0.56 / 0.98 s | 0.7833 |
+
+- **NFR-3 met:** ml-1m test RMSE is 0.8516, below the 0.95 target.
+- **ml-100k overfits** (train RMSE 0.59 vs test 0.955): 100k ratings are too few
+  for 20 factors. A larger λ or smaller k helps; the demo app uses ml-1m.
+- **The movie step costs about 1.7× the user step** on every dataset. Both do
+  similar arithmetic per rating, but the movie step scatters its writes across
+  a large buffer (10,677 movies × 230 doubles, about 19.6 MB for ml-10m) and
+  clears it every iteration, so it misses the cache more often.
+- **Training time grows linearly with ratings:** 10× more ratings take about
+  10× the time (1.62 s to 16.69 s). These times are the serial baseline for
+  the Phase 6 speedup graphs.
 
 ## Note for Phase 6
 

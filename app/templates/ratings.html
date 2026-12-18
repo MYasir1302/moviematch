@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros.html" import stars %}
+{% block title %}My ratings{% endblock %}
+{% block main %}
+<div class="row">
+  <h1>My ratings</h1>
+  <span class="small muted"><span data-total>{{ rows | length }}</span> movies rated · click a star to change, or Remove</span>
+</div>
+{% if rows %}
+<div class="tablewrap">
+  <table style="min-width:720px">
+    <thead><tr>
+      {% for key, label in [('title', 'Title'), ('year', 'Year'), ('stars', 'Your stars'), ('rated', 'Rated')] %}
+      <th scope="col"><a href="{{ url_for('my_ratings', sort=key) }}" class="{{ 'on' if sort == key }}">{{ label }}{{ ' ↓' if sort == key }}</a></th>
+      {% endfor %}
+      <th scope="col"><span class="small muted">Actions</span></th>
+    </tr></thead>
+    <tbody>
+      {% for m in rows %}
+      <tr>
+        <td><strong>{{ m.title }}</strong></td>
+        <td class="muted">{{ m.year or '—' }}</td>
+        <td><div style="display:flex;align-items:center;gap:8px">{{ stars(m.id, m.my_stars, m.title) }}<span class="small muted" data-stars-label>{{ '%.1f' % m.my_stars }}</span></div></td>
+        <td class="muted">{{ m.rated_at[:10] }}</td>
+        <td style="text-align:right"><button type="button" class="btn ghost" style="min-height:36px;padding:0 14px;color:var(--bad);border-color:#5A3A36" data-remove="{{ m.id }}">Remove</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">You haven't rated anything yet. <a href="{{ url_for('onboarding') }}">Start with popular movies</a>.</p>
+{% endif %}
+{% endblock %}

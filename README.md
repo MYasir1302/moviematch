@@ -15,7 +15,7 @@ least squares (ALS) and recommends movies with the matrix–vector product
 | 1. Requirements and design | SRS, architecture diagram, UI mockups | Done |
 | 2. Serial prototype | `mm_serial`, unit tests, results on ml-100k/1m/10m | Done |
 | 3. Parallel engine | `mm_engine` with OpenMP and MS-MPI, checked against serial | Done |
-| 4. Application | Flask web app | Next |
+| 4. Application | Flask web app around the engine | Done |
 | 5–7. Tests, performance, release | Test report, speedup graphs, manual | To do |
 
 ## Repository layout
@@ -32,6 +32,8 @@ scripts/
   gen_synthetic.py   makes MovieLens-format test data
   verify_parallel.py checks the parallel engine against the serial one
 data/sample/         60k-rating synthetic dataset for quick runs and tests
+app/                 Flask web app (Phase 4): routes, SQLite, engine client, pages
+tests/               end-to-end app tests
 docs/                phase notes
 build_serial.bat     one-step Windows build with MinGW g++
 build_parallel.bat   Windows build of the parallel engine (MinGW + MS-MPI)
@@ -87,6 +89,20 @@ python scripts\verify_parallel.py --data data\movielens\ml-1m\ratings.dat --conf
 
 `train` also takes `--partition ratings|users` (how users are split across
 processes). Design notes: `docs/phase3_parallel_engine.md`.
+
+## Web app (Phase 4)
+
+Needs Python 3.10+ and the built `build\mm_engine.exe`.
+
+```
+pip install -r requirements.txt
+python scripts\setup_app.py --ratings data\movielens\ml-1m\ratings.dat --movies data\movielens\ml-1m\movies.dat --admin-password CHOOSE_ONE --train 4x2
+python run.py
+```
+
+Open http://127.0.0.1:5000. Log in as `admin` to train from the Admin page, or
+sign up as a viewer. `--reset` rebuilds the database. Tests:
+`python -m unittest tests.test_app -v`. Notes: `docs/phase4_application.md`.
 
 ## Real MovieLens data
 

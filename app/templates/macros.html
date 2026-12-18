@@ -1,0 +1,8 @@
+{# Star widget: clicking a star saves that rating; clicking the current rating again removes it. #}
+{% macro stars(movie_id, value, title) -%}
+<div class="stars" data-movie="{{ movie_id }}" data-stars="{{ value or 0 }}" role="group" aria-label="Your rating for {{ title }}">
+  {%- for n in range(1, 6) %}<button type="button" class="star{% if value and value >= n %} on{% elif value and value == n - 0.5 %} half{% endif %}" data-value="{{ n }}" aria-label="{{ n }} star{{ 's' if n > 1 }}" aria-pressed="{{ 'true' if value and value >= n else 'false' }}">★</button>{% endfor -%}
+</div>
+{%- endmacro %}
+
+{% macro meta(m) -%}{{ m.year or '—' }} · {{ m.genres | genres }}{%- endmacro %}

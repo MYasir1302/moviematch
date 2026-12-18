@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros.html" import stars, meta %}
+{% block title %}My picks{% endblock %}
+{% block main %}
+<section style="display:flex;flex-direction:column;gap:20px">
+  <div class="row">
+    <h1>Your top {{ top | length if top else 10 }}</h1>
+    <span class="small muted">From {{ count }} of your ratings{% if run %} · model run {{ '%03d' % run.id }}{% endif %}</span>
+  </div>
+  {% if error %}
+    <div class="flash error" role="status">{{ error }}</div>
+    <h2>Popular movies you haven't rated</h2>
+    <div class="list">
+      {% for m in fallback %}
+      <div><div class="grow"><strong>{{ m.title }}</strong><span class="small muted">{{ meta(m) }}</span></div>{{ stars(m.id, m.my_stars, m.title) }}</div>
+      {% endfor %}
+    </div>
+  {% else %}
+  <div class="grid5">
+    {% for x in top %}
+    <article class="card">
+      <div class="row" style="align-items:center">
+        <span class="rank">{{ loop.index }}</span>
+        <span class="pill" title="Predicted rating">★ {{ '%.1f' % x.score }}</span>
+      </div>
+      <h3>{{ x.movie.title }}</h3>
+      <span class="small muted">{{ meta(x.movie) }}</span>
+      {% if x.because %}<span class="because">Because you liked {{ x.because.title }}</span>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% if n < max_picks and top | length == n %}
+  <div style="display:flex;justify-content:center">
+    <a class="btn ghost" href="{{ url_for('picks', n=n + 10) }}">Show 10 more picks</a>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+{% if alike %}
+<section style="display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <h2>Users like you also liked</h2>
+    <span class="small muted">Rated 4+ by the 20 viewers whose taste is closest to yours</span>
+  </div>
+  <div class="grid5">
+    {% for x in alike %}
+    <article class="card quiet">
+      <h3 style="font-size:16px">{{ x.movie.title }}</h3>
+      <span class="small muted">{{ meta(x.movie) }}</span>
+      <span class="small" style="color:var(--soft)">{{ x.fans }} similar viewer{{ 's' if x.fans != 1 }} · avg ★ {{ '%.1f' % x.avg }}</span>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<p class="small muted">New ratings change this list right away; the model itself learns from them at the next training run.
+Movies rated by fewer than {{ min_movie_ratings }} people are left out, because their predictions are unreliable.
+To browse everything, open <a href="{{ url_for('search') }}">All movies</a>.</p>
+{% endblock %}

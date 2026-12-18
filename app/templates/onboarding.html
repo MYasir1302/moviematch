@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros.html" import stars, meta %}
+{% block title %}Rate a few movies{% endblock %}
+{% block main %}
+<div class="row" style="align-items:flex-end">
+  <div style="display:flex;flex-direction:column;gap:10px;max-width:640px">
+    <h1>Rate a few movies you've seen</h1>
+    <p class="muted" style="margin:0;font-size:17px">{{ need }} ratings are enough for a first list. Skip any you haven't watched.</p>
+  </div>
+  <div style="display:flex;align-items:center;gap:16px">
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:200px">
+      <span class="small" style="color:var(--soft)"><strong style="color:var(--text)" data-count>{{ [count, need] | min }}</strong> of {{ need }} rated</span>
+      <div class="bar"><div data-count-bar style="width: {{ (100 * ([count, need] | min) / need) | round }}%"></div></div>
+    </div>
+    <a class="btn {{ '' if count >= need else 'off' }}" data-unlock href="{{ url_for('picks') }}" aria-disabled="{{ 'false' if count >= need else 'true' }}">See my picks</a>
+  </div>
+</div>
+<div class="grid5">
+  {% for m in movies %}
+  <div class="card" style="padding:0;overflow:hidden;gap:0">
+    <div class="poster t{{ loop.index0 % 5 }}" style="border-radius:0">{{ m.title }}</div>
+    <div style="padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px">
+      <span class="small muted">{{ meta(m) }}</span>
+      {{ stars(m.id, m.my_stars, m.title) }}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% if shown < 200 %}
+<div style="display:flex;justify-content:center">
+  <a class="btn ghost" href="{{ url_for('onboarding', shown=shown + 20) }}">Show 20 more popular movies</a>
+</div>
+{% endif %}
+{% endblock %}

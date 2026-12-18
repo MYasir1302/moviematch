@@ -6,9 +6,11 @@
 //           [--movie-solve split|all] [--out DIR] [--quiet]
 //
 // Queries run as one process with T threads (no mpiexec needed):
-//   mm_engine recommend --model DIR (--user ID [--data FILE] | --fold-in "ID:STARS,...")
+//   mm_engine recommend --model DIR (--user ID [--data FILE] | [--user ID] --fold-in "ID:STARS,..."
+//                       | [--user ID] --fold-in-file PATH)
 //                       [--movies FILE] [--top 10] [--threads T]
-//   mm_engine similar   --model DIR --data FILE (--user ID | --fold-in "ID:STARS,...")
+//   mm_engine similar   --model DIR --data FILE (--user ID | [--user ID] --fold-in "..." |
+//                       [--user ID] --fold-in-file PATH)
 //                       [--movies FILE] [--top 10] [--neighbours 20] [--threads T]
 //
 // Exit codes: 0 ok, 1 bad arguments, 2 bad input data, 3 internal error.
@@ -22,6 +24,8 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <unordered_map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -30,6 +34,7 @@
 #include "mm/cli.h"
 #include "mm/csr.h"
 #include "mm/io.h"
+#include "mm/linalg.h"
 #include "mm/partition.h"
 #include "mm/recommend.h"
 #include "mm/timer.h"
@@ -47,9 +52,11 @@ void print_usage() {
                  "  mpiexec -n N mm_engine train --data FILE [--threads T] [--k 20] [--lambda 0.05]\n"
                  "        [--iters 10] [--test 0.1] [--seed 42] [--partition ratings|users]\n"
                  "        [--movie-solve split|all] [--out DIR] [--quiet]\n"
-                 "  mm_engine recommend --model DIR (--user ID [--data FILE] | --fold-in \"ID:STARS,...\")\n"
+                 "  mm_engine recommend --model DIR (--user ID [--data FILE] | [--user ID] --fold-in \"ID:STARS,...\"\n"
+                 "        | [--user ID] --fold-in-file PATH)\n"
                  "        [--movies FILE] [--top 10] [--threads T] [--lambda 0.05]\n"
-                 "  mm_engine similar   --model DIR --data FILE (--user ID | --fold-in \"ID:STARS,...\")\n"
+                 "  mm_engine similar   --model DIR --data FILE (--user ID | [--user ID] --fold-in \"...\"\n"
+                 "        | [--user ID] --fold-in-file PATH)\n"
                  "        [--movies FILE] [--top 10] [--neighbours 20] [--threads T] [--lambda 0.05]\n");
 }
 
@@ -265,6 +272,7 @@ int run_train(const Args& a, int rank, int size) {
             std::printf("iter %2d  train RMSE %.4f  test RMSE %.4f  user step %.3fs  movie step %.3fs  "
                         "comm %.3fs\n",
                         it, s.train_rmse, s.test_rmse, s.user_step_s, s.item_step_s, s.comm_s);
+        if (rank == 0) std::fflush(stdout);  // the web app reads progress line by line through a pipe
     }
     double total_s = MPI_Wtime() - t_start;
 
@@ -317,31 +325,52 @@ int run_train(const Args& a, int rank, int size) {
 
 // ----------------------------------------------------------------- queries
 
-// Parse "ID:STARS,ID:STARS".
-std::vector<std::pair<int64_t, float>> parse_fold_in(const std::string& s) {
+// Parse "ID:STARS,ID:STARS" (commas, spaces or new lines between entries).
+std::vector<std::pair<int64_t, float>> parse_fold_in(std::string s) {
+    for (char& c : s)
+        if (c == '\n' || c == '\r' || c == ' ' || c == '\t') c = ',';
     std::vector<std::pair<int64_t, float>> out;
     std::stringstream ss(s);
     std::string item;
     while (std::getline(ss, item, ',')) {
+        if (item.empty()) continue;
         size_t colon = item.find(':');
-        if (colon == std::string::npos) throw UsageError("--fold-in entries must look like MOVIE_ID:STARS");
+        if (colon == std::string::npos) throw UsageError("fold-in entries must look like MOVIE_ID:STARS");
         int64_t id = mm::to_int(item.substr(0, colon), "fold-in");
         double r = mm::to_double(item.substr(colon + 1), "fold-in");
-        if (r < 0.5 || r > 5.0) throw UsageError("--fold-in stars must be between 0.5 and 5");
+        if (r < 0.5 || r > 5.0) throw UsageError("fold-in stars must be between 0.5 and 5");
         out.emplace_back(id, static_cast<float>(r));
     }
-    if (out.empty()) throw UsageError("--fold-in is empty");
+    if (out.empty()) throw UsageError("the fold-in ratings are empty");
     return out;
+}
+
+// Fold-in ratings from --fold-in "..." or from --fold-in-file PATH (for users
+// with many ratings: a Windows command line holds at most 32,767 characters).
+std::string fold_in_text(const Args& a) {
+    std::string inline_text = mm::arg(a, "fold-in"), path = mm::arg(a, "fold-in-file");
+    if (!inline_text.empty() && !path.empty()) throw UsageError("give --fold-in or --fold-in-file, not both");
+    if (path.empty()) return inline_text;
+    std::ifstream f(path);
+    if (!f) throw std::runtime_error("cannot open fold-in file: " + path);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
 }
 
 // Who the query is for: their factors, the movies to hide, and a JSON header.
 struct QueryUser {
     std::vector<double> p;
     std::vector<char> exclude;
-    int32_t row = -1;  // model row for a trained user, -1 for fold-in
+    int32_t row = -1;                               // model row of this user, -1 if not in the model
+    std::vector<std::pair<int32_t, float>> known;   // fold-in ratings (model item rows)
     std::string header;
 };
 
+// --user ID alone: factors from the trained model.
+// --fold-in / --fold-in-file: factors from these ratings with Q fixed; adding
+// --user ID as well (the web app does this) marks who it is, so the user is
+// not counted as their own neighbour.
 QueryUser resolve_user(const Args& a, const mm::Model& m, const mm::Dataset* d) {
     QueryUser q;
     q.exclude.assign(static_cast<size_t>(m.n_items), 0);
@@ -349,18 +378,23 @@ QueryUser resolve_user(const Args& a, const mm::Model& m, const mm::Dataset* d) 
     for (int32_t i = 0; i < m.n_items; ++i) item_row[m.item_ids[i]] = i;
     double lambda = mm::to_double(mm::arg(a, "lambda", "0.05"), "lambda");
 
-    std::string user = mm::arg(a, "user"), fold = mm::arg(a, "fold-in");
-    if (user.empty() == fold.empty()) throw UsageError("give exactly one of --user or --fold-in");
+    std::string user = mm::arg(a, "user");
+    std::string fold = fold_in_text(a);
+    if (user.empty() && fold.empty()) throw UsageError("give --user, --fold-in or --fold-in-file");
+    int64_t raw_user = 0;
     if (!user.empty()) {
-        int64_t raw = mm::to_int(user, "user");
-        auto it = std::find(m.user_ids.begin(), m.user_ids.end(), raw);
-        if (it == m.user_ids.end())
-            throw std::runtime_error("user " + user + " is not in this model; use --fold-in with their ratings");
-        q.row = static_cast<int32_t>(it - m.user_ids.begin());
+        raw_user = mm::to_int(user, "user");
+        auto it = std::find(m.user_ids.begin(), m.user_ids.end(), raw_user);
+        if (it != m.user_ids.end()) q.row = static_cast<int32_t>(it - m.user_ids.begin());
+    }
+
+    if (fold.empty()) {
+        if (q.row < 0)
+            throw std::runtime_error("user " + user + " is not in this model; give their ratings with --fold-in-file");
         q.p.assign(m.P.begin() + static_cast<std::ptrdiff_t>(q.row) * m.k,
                    m.P.begin() + static_cast<std::ptrdiff_t>(q.row + 1) * m.k);
         if (d) {
-            auto u = d->user_index.find(raw);
+            auto u = d->user_index.find(raw_user);
             if (u != d->user_index.end())
                 for (const mm::Rating& x : d->ratings)
                     if (x.u == u->second) {
@@ -369,26 +403,44 @@ QueryUser resolve_user(const Args& a, const mm::Model& m, const mm::Dataset* d) 
                     }
         }
         q.header = "\"user\": " + user + ", \"mode\": \"trained\"";
-    } else {
-        std::vector<std::pair<int32_t, float>> known;
-        int skipped = 0;
-        for (const auto& x : parse_fold_in(fold)) {
-            auto r = item_row.find(x.first);
-            if (r == item_row.end()) { ++skipped; continue; }
-            known.emplace_back(r->second, x.second);
-            q.exclude[r->second] = 1;
-        }
-        if (known.empty()) throw std::runtime_error("none of the --fold-in movies are in this model");
-        q.p = mm::fold_in_user(m, known, lambda);
-        q.header = "\"user\": null, \"mode\": \"fold-in\", \"used_ratings\": " + std::to_string(known.size()) +
-                   ", \"unknown_movies\": " + std::to_string(skipped);
+        return q;
     }
+
+    int skipped = 0;
+    for (const auto& x : parse_fold_in(fold)) {
+        auto r = item_row.find(x.first);
+        if (r == item_row.end()) { ++skipped; continue; }
+        q.known.emplace_back(r->second, x.second);
+        q.exclude[r->second] = 1;
+    }
+    if (q.known.empty()) throw std::runtime_error("none of the fold-in movies are in this model");
+    q.p = mm::fold_in_user(m, q.known, lambda);
+    q.header = std::string("\"user\": ") + (user.empty() ? "null" : user) + ", \"mode\": \"fold-in\", \"used_ratings\": " +
+               std::to_string(q.known.size()) + ", \"unknown_movies\": " + std::to_string(skipped);
     return q;
 }
 
 std::string title_json(const std::unordered_map<int64_t, std::string>& titles, int64_t raw) {
     auto t = titles.find(raw);
     return t == titles.end() ? "null" : "\"" + mm::json_escape(t->second) + "\"";
+}
+
+// For "because you liked ...": among the user's movies rated 4 or more, the one
+// whose factor vector is most similar (cosine) to the recommended movie's. -1 if none.
+int32_t closest_liked(const mm::Model& m, const std::vector<std::pair<int32_t, float>>& known, int32_t item) {
+    const int k = m.k;
+    const double* q = &m.Q[static_cast<size_t>(item) * k];
+    double qn = std::sqrt(mm::dot(q, q, k)), best = -2.0;
+    int32_t pick = -1;
+    for (const auto& x : known) {
+        if (x.second < 4.0f) continue;
+        const double* o = &m.Q[static_cast<size_t>(x.first) * k];
+        double on = std::sqrt(mm::dot(o, o, k));
+        if (qn == 0 || on == 0) continue;
+        double c = mm::dot(q, o, k) / (qn * on);
+        if (c > best) { best = c; pick = x.first; }
+    }
+    return pick;
 }
 
 int run_recommend(const Args& a) {
@@ -406,8 +458,10 @@ int run_recommend(const Args& a) {
     std::printf("{%s, \"items\": [", q.header.c_str());
     for (size_t j = 0; j < best.size(); ++j) {
         int64_t raw = m.item_ids[best[j].item];
-        std::printf("%s\n  {\"movie\": %lld, \"score\": %.4f, \"title\": %s}", j ? "," : "",
-                    static_cast<long long>(raw), best[j].score, title_json(titles, raw).c_str());
+        int32_t why = closest_liked(m, q.known, best[j].item);
+        std::string because = why < 0 ? "null" : std::to_string(static_cast<long long>(m.item_ids[why]));
+        std::printf("%s\n  {\"movie\": %lld, \"score\": %.4f, \"because\": %s, \"title\": %s}", j ? "," : "",
+                    static_cast<long long>(raw), best[j].score, because.c_str(), title_json(titles, raw).c_str());
     }
     std::printf("\n]}\n");
     return 0;

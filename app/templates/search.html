@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "macros.html" import stars, meta %}
+{% block title %}Search{% endblock %}
+{% block main %}
+<h1>{{ 'Search results' if searched else 'All movies' }}</h1>
+<form method="get" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+  <div class="field" style="flex:3 1 320px"><label for="q">Title</label><input id="q" name="q" value="{{ q }}" placeholder="e.g. star"></div>
+  <div class="field" style="flex:1 1 160px"><label for="g">Genre</label>
+    <select id="g" name="genre"><option value="">Any genre</option>
+      {% for g in genres %}<option value="{{ g }}" {{ 'selected' if g == genre }}>{{ g }}</option>{% endfor %}
+    </select></div>
+  <div class="field" style="flex:1 1 120px"><label for="y">Year</label><input id="y" name="year" value="{{ year }}" placeholder="e.g. 1994" inputmode="numeric"></div>
+  <button class="btn" type="submit">Search</button>
+</form>
+{% if year_error %}<span class="err" role="alert">{{ year_error }}</span>{% endif %}
+{% if not year_error %}
+  {% if total == 0 %}
+    <p class="muted">No movies match. Try fewer words or another genre.</p>
+  {% else %}
+    <span class="small muted">Showing {{ (page - 1) * size + 1 }}–{{ [page * size, total] | min }} of {{ total }} {{ 'results' if searched else 'movies, most rated first' }}</span>
+    <div class="list">
+      {% for m in results %}
+      <div>
+        <div class="grow"><strong>{{ m.title }}</strong><span class="small muted">{{ meta(m) }} · {{ m.num_ratings }} ratings</span></div>
+        <span class="small muted" data-stars-label style="min-width:80px">{{ '%.1f' % m.my_stars if m.my_stars else 'Not rated' }}</span>
+        {{ stars(m.id, m.my_stars, m.title) }}
+      </div>
+      {% endfor %}
+    </div>
+    {% if pages > 1 %}
+    <nav class="pager" aria-label="Pages">
+      {% if page > 1 %}<a href="{{ url_for('search', q=q, genre=genre, year=year, page=page - 1) }}" aria-label="Previous page">‹</a>{% endif %}
+      {% for p in range([1, page - 3] | max, [pages, page + 3] | min + 1) %}
+        {% if p == page %}<span class="on" aria-current="page">{{ p }}</span>{% else %}<a href="{{ url_for('search', q=q, genre=genre, year=year, page=p) }}">{{ p }}</a>{% endif %}
+      {% endfor %}
+      {% if page < pages %}<a href="{{ url_for('search', q=q, genre=genre, year=year, page=page + 1) }}" aria-label="Next page">›</a>{% endif %}
+    </nav>
+    {% endif %}
+  {% endif %}
+{% endif %}
+{% endblock %}

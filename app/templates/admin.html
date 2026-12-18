@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Admin: train the model{% endblock %}
+{% block main %}
+<div class="row">
+  <h1>Train the model</h1>
+  <span class="small muted">{{ stats.users }} users · {{ stats.movies }} movies · {{ stats.ratings }} ratings
+    {% if active %} · active model: run {{ '%03d' % active.id }}{% endif %}</span>
+</div>
+{% set running = status.state in ('exporting', 'training') %}
+<div class="two">
+  <form class="panel" method="post" action="{{ url_for('admin_train') }}" style="flex:1 1 340px;min-width:0">
+    <h2 style="font-size:20px">Settings</h2>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px">
+      <legend class="small" style="color:var(--soft);margin-bottom:6px">MPI processes</legend>
+      <div class="seg">{% for n in [1, 2, 4, 6, 8, 10] %}<label><input type="radio" name="processes" value="{{ n }}" {{ 'checked' if n == 4 }}><span>{{ n }}</span></label>{% endfor %}</div>
+    </fieldset>
+    <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px">
+      <legend class="small" style="color:var(--soft);margin-bottom:6px">OpenMP threads per process</legend>
+      <div class="seg">{% for n in [1, 2, 4] %}<label><input type="radio" name="threads" value="{{ n }}" {{ 'checked' if n == 2 }}><span>{{ n }}</span></label>{% endfor %}</div>
+    </fieldset>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      <div class="field"><label for="k">Factors k</label><input id="k" name="k" value="20" inputmode="numeric"></div>
+      <div class="field"><label for="it">Iterations</label><input id="it" name="iters" value="10" inputmode="numeric"></div>
+      <div class="field"><label for="lm">λ</label><input id="lm" name="lambda" value="0.05" inputmode="decimal"></div>
+    </div>
+    <button class="btn" type="submit" {{ 'disabled' if running }}>{{ 'Training in progress…' if running else 'Start training' }}</button>
+    <span class="small muted">Training uses all current ratings, including those made in the app. The current model stays active until the new run finishes.</span>
+  </form>
+  <section class="panel" style="flex:2 1 520px;min-width:0" {% if running %}data-live data-iters="{{ status.iters }}"{% endif %}>
+    {% if status.state == 'idle' %}
+      <h2 style="font-size:20px">No training run since the server started</h2>
+      <span class="muted">Pick settings and start a run. Progress appears here.</span>
+    {% else %}
+      <div class="row">
+        <h2 style="font-size:20px">Run {{ '%03d' % status.run_id }} · {{ {'exporting': 'starting', 'training': 'running', 'done': 'finished', 'failed': 'failed'}[status.state] }}</h2>
+        <span class="small muted">{{ status.processes }} × {{ status.threads }} · k {{ status.k }}</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span class="small" style="color:var(--soft)" data-phase>
+          {% if status.state == 'done' %}Finished in {{ '%.2f' % status.total_s }}s of training ({{ status.elapsed_s }}s with export), test RMSE {{ '%.4f' % status.test_rmse }}
+          {% elif status.state == 'failed' %}{{ status.message }}
+          {% else %}Iteration {{ status.iterations | length }} of {{ status.iters }}{% endif %}
+        </span>
+        <div class="bar"><div data-progress style="width: {{ (100 * (status.iterations | length) / status.iters) | round }}%"></div></div>
+      </div>
+      <span class="small" style="font-weight:600">Test RMSE by iteration</span>
+      <div class="tiles">
+        {% for n in range(1, status.iters + 1) %}
+        {% set done = status.iterations | selectattr('iter', 'equalto', n) | list %}
+        <div class="tile"><span class="small muted">Iter {{ n }}</span><strong data-iter="{{ n }}">{{ '%.4f' % done[0].test_rmse if done else '—' }}</strong></div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+</div>
+<section style="display:flex;flex-direction:column;gap:12px">
+  <h2>Run history</h2>
+  {% if runs %}
+  <div class="tablewrap">
+    <table style="min-width:860px">
+      <thead><tr><th scope="col">Run</th><th scope="col">Ratings</th><th scope="col">Procs × threads</th><th scope="col">k / iters</th>
+        <th scope="col">Train time (s)</th><th scope="col">Comm (s)</th><th scope="col">Speedup vs 1 × 1</th><th scope="col">Test RMSE</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td><strong>{{ '%03d' % r.id }}</strong></td>
+          <td>{{ '{:,}'.format(r.ratings) if r.ratings else '—' }}</td>
+          <td>{{ r.processes }} × {{ r.threads }}</td>
+          <td>{{ r.k }} / {{ r.iters }}</td>
+          <td>{{ '%.2f' % r.total_s if r.total_s else '—' }}</td>
+          <td>{{ '%.2f' % r.comm_s if r.comm_s is not none else '—' }}</td>
+          <td>{{ '%.2f×' % r.speedup if r.speedup else '—' }}</td>
+          <td>{{ '%.4f' % r.test_rmse if r.test_rmse else '—' }}</td>
+          <td>
+            {% if active and r.id == active.id %}<span class="tag good">Active</span>
+            {% elif r.status == 'failed' %}<span class="tag bad" title="{{ r.message }}">Failed: old model kept</span>
+            {% elif r.status == 'running' %}<span class="tag">Running</span>
+            {% else %}<span class="tag">Done</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <span class="small muted">Speedup compares a run with the latest 1 × 1 run on the same number of ratings, k and iterations. Run one 1 × 1 first to fill this column.</span>
+  {% else %}
+  <p class="muted">No runs yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,23 @@
+# Build output
+build/
+out/
+*.exe
+*.obj
+*.o
+
+# Trained models and downloaded datasets (too large for Git)
+models/
+data/movielens/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.sqlite3
+instance/
+
+# Editors
+.vscode/
+.idea/
+*.swp

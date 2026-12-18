@@ -149,8 +149,41 @@ Measured in the build environment on a synthetic set the size of ml-10m
 | 1×2 | 4.28 | 1.95× | 1.76 | 2.21 | 0.02 |
 | 2×1 | 3.81 | 2.20× | 1.56 | 1.87 | 0.12 |
 
-On 2 cores, both compute steps now halve with 2 processes or 2 threads. The
-numbers for the team laptop's 10 cores replace these in Phase 6.
+On 2 cores, both compute steps now halve with 2 processes or 2 threads.
+
+**After the fix, on the team laptop** (ml-10m, k = 20, 10 iterations,
+`--movie-solve split`, plugged in, Best performance mode):
+
+| Setting | Train (s) | vs serial | vs 1×1 | Efficiency vs 1×1 | User step (s) | Movie step (s) | Comm (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| serial | 15.52 | 1.00× | — | — | 6.49 | 7.88 | — |
+| 1×1 | 12.68 | 1.22× | 1.00× | 100% | 5.62 | 6.19 | 0.03 |
+| 2×1 | 6.59 | 2.35× | 1.92× | 96% | 2.93 | 3.03 | 0.17 |
+| 4×1 | 5.14 | 3.02× | 2.47× | 62% | 2.25 | 2.05 | 0.51 |
+| 6×1 | 4.46 | 3.48× | 2.84× | 47% | 1.78 | 1.70 | 0.71 |
+| 8×1 | 4.48 | 3.46× | 2.83× | 35% | 1.67 | 1.77 | 0.71 |
+| 10×1 | 4.08 | 3.80× | 3.11× | 31% | 1.44 | 1.57 | 0.78 |
+| 2×2 | 6.14 | 2.53× | 2.07× | 52% | 2.51 | 2.51 | 0.74 |
+| 4×2 | 4.76 | 3.26× | 2.66× | 33% | 2.01 | 1.88 | 0.56 |
+
+All 8 settings give test RMSE 0.783299, the same as serial (largest difference
+in Q: 3.4 × 10⁻¹²). Efficiency = speedup vs 1×1 ÷ cores used (processes × threads).
+
+- **Before the fix, 10 processes took 16.7 s; after, 4.1 s.** Communication
+  barely changed (1.3 s to 0.8 s). The gain came from the compute steps
+  becoming limited by arithmetic instead of memory.
+- **Use 1×1 as the baseline for speedup.** The 1×1 run is faster than
+  `mm_serial` (12.7 s vs 15.5 s) because its error check walks the CSR
+  matrices instead of a list of ratings. That difference has nothing to do
+  with parallelism.
+- **2 processes scale almost perfectly (96%)**; they most likely run on the two
+  P-cores. Beyond 4, the extra processes run on E-cores and the chip lowers its
+  clock under load, so efficiency falls to 31% at 10 processes even though
+  communication stays under 0.8 s.
+- **Processes did better than threads at the same core count:** 4×1 at 2.47×
+  vs 2×2 at 2.07×, and 8×1 at 2.83× vs 4×2 at 2.66×. A likely cause is the
+  OpenMP fork and join in every step; checking this (for example 1×2 and 1×4
+  runs) is a Phase 6 task.
 
 **Hybrid CPU note.** The laptop's P-cores run up to 4.4 GHz and its E-cores up
 to 3.3 GHz. Windows places processes on both kinds, and each iteration waits

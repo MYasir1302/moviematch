@@ -302,7 +302,7 @@ std::string json_escape(const std::string& s) {
 
 void write_log_json(const std::string& path, const std::string& engine, const AlsOptions& opt,
                     const Dataset& d, int64_t n_train, int64_t n_test, int processes, int threads,
-                    const std::vector<IterStats>& stats, double total_s) {
+                    const std::vector<IterStats>& stats, double total_s, const std::string& extra_json) {
     std::ofstream f(path);
     if (!f) throw std::runtime_error("cannot write " + path);
     double user_s = 0, item_s = 0, comm_s = 0;
@@ -317,6 +317,7 @@ void write_log_json(const std::string& path, const std::string& engine, const Al
     f << buf;
     f << "  \"users\": " << d.n_users << ",\n  \"items\": " << d.n_items << ",\n";
     f << "  \"train_ratings\": " << n_train << ",\n  \"test_ratings\": " << n_test << ",\n";
+    if (!extra_json.empty()) f << extra_json;
     f << "  \"iterations\": [\n";
     for (size_t j = 0; j < stats.size(); ++j) {
         const IterStats& s = stats[j];

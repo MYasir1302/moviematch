@@ -20,7 +20,8 @@ add_library(mmcore STATIC
   src/linalg.cpp
   src/io.cpp
   src/als.cpp
-  src/recommend.cpp)
+  src/recommend.cpp
+  src/partition.cpp)
 target_include_directories(mmcore PUBLIC include)
 
 # Phase 2: serial prototype.
@@ -33,3 +34,18 @@ target_link_libraries(test_engine PRIVATE mmcore)
 
 enable_testing()
 add_test(NAME engine_unit_tests COMMAND test_engine)
+
+# Phase 3: parallel engine (OpenMP + MPI). On Windows this finds MS-MPI through
+# the MSMPI_INC / MSMPI_LIB64 variables its SDK installer sets.
+find_package(OpenMP)
+find_package(MPI COMPONENTS CXX)
+if(OpenMP_CXX_FOUND AND MPI_CXX_FOUND)
+  add_executable(mm_engine
+    parallel/mm_engine.cpp
+    parallel/omp_als.cpp
+    parallel/omp_recommend.cpp)
+  target_include_directories(mm_engine PRIVATE parallel)
+  target_link_libraries(mm_engine PRIVATE mmcore OpenMP::OpenMP_CXX MPI::MPI_CXX)
+else()
+  message(STATUS "OpenMP or MPI not found: skipping mm_engine")
+endif()

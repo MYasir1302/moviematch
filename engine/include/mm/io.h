@@ -30,10 +30,11 @@ void train_test_split(const std::vector<Rating>& all, double test_frac, uint64_t
 void save_model(const Model& m, const std::string& dir);
 Model load_model(const std::string& dir);
 
-// Write log.json with settings, per-iteration stats and totals.
+// Write log.json with settings, per-iteration stats and totals. extra_json is
+// inserted as additional top-level fields ("\"key\": value," lines).
 void write_log_json(const std::string& path, const std::string& engine, const AlsOptions& opt,
                     const Dataset& d, int64_t n_train, int64_t n_test, int processes, int threads,
-                    const std::vector<IterStats>& stats, double total_s);
+                    const std::vector<IterStats>& stats, double total_s, const std::string& extra_json = "");
 
 // JSON string escaping for titles and paths.
 std::string json_escape(const std::string& s);

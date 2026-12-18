@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "mm/csr.h"
 #include "mm/io.h"
 #include "mm/linalg.h"
+#include "mm/partition.h"
 #include "mm/recommend.h"
 #include "mm/rng.h"
 
@@ -164,6 +166,23 @@ static void test_item_sums_split_by_rows() {
     for (size_t j = 0; j < n; ++j) max_diff = std::fmax(max_diff, std::fabs(whole[j] - (a[j] + b[j])));
     CHECK(max_diff < 1e-9);
 
+    // Movie-by-movie sums (used for speed) equal the rating-by-rating sums.
+    mm::Csr Rt = mm::transpose(R);
+    CHECK(Rt.n_rows == d.n_items && Rt.nnz() == R.nnz());
+    std::vector<double> by_movie(n, -1.0);  // overwritten, so stale values must not survive
+    mm::accumulate_item_sums_by_movie(Rt, 0, d.n_items, P.data(), k, by_movie.data());
+    double mm_diff = 0;
+    for (size_t j = 0; j < n; ++j) mm_diff = std::fmax(mm_diff, std::fabs(whole[j] - by_movie[j]));
+    CHECK(mm_diff < 1e-9);
+    // A sub-range of movies writes only its own rows.
+    int mb = 10, me = 25;
+    std::vector<double> part(static_cast<size_t>(me - mb) * mm::item_stride(k));
+    mm::accumulate_item_sums_by_movie(Rt, mb, me, P.data(), k, part.data());
+    double part_diff = 0;
+    for (size_t j = 0; j < part.size(); ++j)
+        part_diff = std::fmax(part_diff, std::fabs(part[j] - whole[static_cast<size_t>(mb) * mm::item_stride(k) + j]));
+    CHECK(part_diff < 1e-9);
+
     // The user step on a block equals the same rows of a full user step.
     std::vector<double> Pb(static_cast<size_t>(d.n_users - split) * k);
     mm::solve_user_rows(R, split, d.n_users, Q.data(), Pb.data(), k, 0.05);
@@ -241,12 +260,48 @@ static void test_recommend_and_model_files(const fs::path& dir) {
     CHECK(throws([&] { mm::load_model((dir / "model").string()); }));
 }
 
+static void test_partition() {
+    std::printf("partition\n");
+    // 6 users holding 1, 1, 1, 1, 8 and 4 ratings (16 in all).
+    std::vector<int64_t> ptr = {0, 1, 2, 3, 4, 12, 16};
+    auto b = mm::partition_by_ratings(ptr, 2);
+    CHECK(b.size() == 3 && b[0] == 0 && b[2] == 6);
+    // The heavy user (8 ratings) cannot be split, so the best largest part holds 12.
+    CHECK(std::max(ptr[b[1]] - ptr[0], ptr[6] - ptr[b[1]]) == 12);
+    auto u = mm::partition_by_users(6, 4);
+    CHECK(u[0] == 0 && u[1] == 1 && u[2] == 3 && u[3] == 4 && u[4] == 6);
+    // More parts than users still gives valid, ordered boundaries.
+    auto many = mm::partition_by_ratings(ptr, 8);
+    bool ordered = many.front() == 0 && many.back() == 6;
+    for (size_t j = 1; j < many.size(); ++j) ordered = ordered && many[j] >= many[j - 1];
+    CHECK(ordered);
+    // Every part non-empty when there are enough users.
+    auto three = mm::partition_by_ratings(ptr, 3);
+    CHECK(three[1] > 0 && three[2] > three[1] && three[3] == 6);
+
+    // On skewed data, splitting by ratings is more even than splitting by users.
+    mm::Dataset d = make_low_rank(200, 100, 2, 0.0, 1);
+    mm::Rng rng(3);
+    for (int uu = 0; uu < 200; ++uu) {
+        int n = uu < 20 ? 80 : 5;  // 20 heavy users
+        for (int j = 0; j < n; ++j) d.ratings.push_back({uu, static_cast<int32_t>(rng.below(100)), 3.f});
+    }
+    mm::Csr R = mm::build_csr_by_user(d.ratings, 200, 100);
+    auto worst = [&](const std::vector<int32_t>& bb) {
+        int64_t mx = 0;
+        for (size_t r = 0; r + 1 < bb.size(); ++r) mx = std::max(mx, R.ptr[bb[r + 1]] - R.ptr[bb[r]]);
+        return mx;
+    };
+    CHECK(worst(mm::partition_by_ratings(R.ptr, 4)) < worst(mm::partition_by_users(200, 4)));
+}
+
 int main() {
     fs::path dir = temp_dir();
     test_cholesky();
     test_csr();
     test_loader(dir);
     test_split();
+    test_partition();
     test_item_sums_split_by_rows();
     test_als_converges();
     test_recommend_and_model_files(dir);

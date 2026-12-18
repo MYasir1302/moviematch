@@ -14,8 +14,8 @@ least squares (ALS) and recommends movies with the matrix–vector product
 | --- | --- | --- |
 | 1. Requirements and design | SRS, architecture diagram, UI mockups | Done |
 | 2. Serial prototype | `mm_serial`, unit tests, results on ml-100k/1m/10m | Done |
-| 3. Parallel engine | `mm_engine` with OpenMP and MS-MPI | Next |
-| 4. Application | Flask web app | To do |
+| 3. Parallel engine | `mm_engine` with OpenMP and MS-MPI, checked against serial | Done |
+| 4. Application | Flask web app | Next |
 | 5–7. Tests, performance, release | Test report, speedup graphs, manual | To do |
 
 ## Repository layout
@@ -25,13 +25,16 @@ engine/
   include/mm/   headers: types, CSR, linear algebra, I/O, ALS, recommend
   src/          core library (mmcore), shared by the serial and parallel engines
   serial/       mm_serial.cpp  (Phase 2 prototype)
+  parallel/     mm_engine.cpp + OpenMP kernels (Phase 3)
   tests/        test_engine.cpp (unit tests, no framework needed)
   CMakeLists.txt
 scripts/
   gen_synthetic.py   makes MovieLens-format test data
+  verify_parallel.py checks the parallel engine against the serial one
 data/sample/         60k-rating synthetic dataset for quick runs and tests
 docs/                phase notes
 build_serial.bat     one-step Windows build with MinGW g++
+build_parallel.bat   Windows build of the parallel engine (MinGW + MS-MPI)
 ```
 
 ## Build on Windows
@@ -69,6 +72,21 @@ build\mm_serial.exe recommend --model models\sample --fold-in "1:5,2:4.5,10:5" -
 It writes `P.bin`, `Q.bin`, `users.txt`, `items.txt` and `log.json` (RMSE and
 time per iteration) into the output folder. `recommend` prints JSON for the
 web app. Exit codes: 0 ok, 1 bad arguments, 2 bad input data, 3 internal error.
+
+## Parallel engine (Phase 3)
+
+Needs the MS-MPI runtime and SDK (`mpiexec` on PATH, `MSMPI_INC` and `MSMPI_LIB64` set).
+
+```
+build_parallel.bat
+mpiexec -n 4 build\mm_engine.exe train --data data\movielens\ml-1m\ratings.dat --threads 2 --out models\ml1m_p4t2
+build\mm_engine.exe recommend --model models\ml1m_p4t2 --user 1 --data data\movielens\ml-1m\ratings.dat --movies data\movielens\ml-1m\movies.dat --threads 4
+build\mm_engine.exe similar   --model models\ml1m_p4t2 --user 1 --data data\movielens\ml-1m\ratings.dat --movies data\movielens\ml-1m\movies.dat
+python scripts\verify_parallel.py --data data\movielens\ml-1m\ratings.dat --configs 1x1,2x1,4x1,8x1,2x2,4x2
+```
+
+`train` also takes `--partition ratings|users` (how users are split across
+processes). Design notes: `docs/phase3_parallel_engine.md`.
 
 ## Real MovieLens data
 

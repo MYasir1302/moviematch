@@ -4,7 +4,7 @@ rem then run the unit tests. Run from the repository root:  build_serial.bat
 setlocal
 if not exist build mkdir build
 
-set SRC=engine\src\csr.cpp engine\src\linalg.cpp engine\src\io.cpp engine\src\als.cpp engine\src\recommend.cpp
+set SRC=engine\src\csr.cpp engine\src\linalg.cpp engine\src\io.cpp engine\src\als.cpp engine\src\recommend.cpp engine\src\partition.cpp
 set FLAGS=-O2 -std=c++17 -Wall -Wextra -Iengine\include
 
 echo Building mm_serial.exe ...

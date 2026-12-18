@@ -23,6 +23,9 @@ struct Csr {
 // Build a user x item CSR from a list of ratings (counting sort, O(n)).
 Csr build_csr_by_user(const std::vector<Rating>& ratings, int32_t n_users, int32_t n_items);
 
+// Transpose: the result's rows are R's columns (items), its columns R's rows (users).
+Csr transpose(const Csr& R);
+
 // Number of ratings per column (item), used for the weighted regularization.
 std::vector<int32_t> column_counts(const Csr& m);
 

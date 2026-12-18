@@ -30,8 +30,19 @@ void solve_user_rows(const Csr& R, int32_t row_begin, int32_t row_end, const dou
 void accumulate_item_sums(const Csr& R, int32_t row_begin, int32_t row_end, const double* P, int k,
                           double* sums);
 
+// Movie step, local part, movie by movie: Rt is the transpose of R (rows are
+// movies, columns are this block's users). For each movie in [item_begin,
+// item_end) the sums are built in a small accumulator that stays in cache and
+// written to sums once (overwriting), instead of adding every rating straight
+// into the large buffer. sums holds the rows of these movies, starting with
+// item_begin. P points at the factor row of the block's first user.
+void accumulate_item_sums_by_movie(const Csr& Rt, int32_t item_begin, int32_t item_end, const double* P, int k,
+                                   double* sums);
+
 // Movie step, solve part for items [item_begin, item_end):
-// q_i = (G_i + lambda * n_i * I)^-1 b_i. Items with no ratings keep their old factors.
+// q_i = (G_i + lambda * n_i * I)^-1 b_i. sums holds the rows of these items only,
+// starting with item_begin (so a process can pass just its own block); Q is the
+// full matrix. Items with no ratings keep their old factors.
 void solve_items_from_sums(const double* sums, const std::vector<int32_t>& item_counts, int32_t item_begin,
                            int32_t item_end, double* Q, int k, double lambda);
 

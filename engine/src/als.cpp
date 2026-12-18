@@ -70,6 +70,28 @@ void accumulate_item_sums(const Csr& R, int32_t row_begin, int32_t row_end, cons
     }
 }
 
+void accumulate_item_sums_by_movie(const Csr& Rt, int32_t item_begin, int32_t item_end, const double* P, int k,
+                                   double* sums) {
+    const int stride = item_stride(k);
+    const int tri = k * (k + 1) / 2;
+    std::vector<double> acc(static_cast<size_t>(stride));
+    for (int32_t i = item_begin; i < item_end; ++i) {
+        std::fill(acc.begin(), acc.end(), 0.0);
+        double* bvec = acc.data() + tri;
+        for (int64_t e = Rt.ptr[i]; e < Rt.ptr[i + 1]; ++e) {
+            const double* p = P + static_cast<size_t>(Rt.col[e]) * k;
+            double r = Rt.val[e];
+            int idx = 0;
+            for (int a = 0; a < k; ++a) {
+                double pa = p[a];
+                for (int c = 0; c <= a; ++c) acc[idx++] += pa * p[c];
+                bvec[a] += r * pa;
+            }
+        }
+        std::copy(acc.begin(), acc.end(), sums + static_cast<size_t>(i - item_begin) * stride);
+    }
+}
+
 void solve_items_from_sums(const double* sums, const std::vector<int32_t>& item_counts, int32_t item_begin,
                            int32_t item_end, double* Q, int k, double lambda) {
     const int stride = item_stride(k);
@@ -78,7 +100,7 @@ void solve_items_from_sums(const double* sums, const std::vector<int32_t>& item_
     for (int32_t i = item_begin; i < item_end; ++i) {
         int32_t n = item_counts[i];
         if (n == 0) continue;
-        const double* s = sums + static_cast<size_t>(i) * stride;
+        const double* s = sums + static_cast<size_t>(i - item_begin) * stride;
         // Unpack the triangle into the lower half of a full k x k matrix.
         int idx = 0;
         for (int a = 0; a < k; ++a)
@@ -119,6 +141,7 @@ Model train_als_serial(const Dataset& d, const std::vector<Rating>& train, const
 
     const int k = opt.k;
     Csr R = build_csr_by_user(train, d.n_users, d.n_items);
+    Csr Rt = transpose(R);  // movie-major copy for the movie step
     std::vector<int32_t> item_counts = column_counts(R);
 
     Model m;
@@ -141,8 +164,7 @@ Model train_als_serial(const Dataset& d, const std::vector<Rating>& train, const
         s.user_step_s = t.seconds();
 
         t.reset();
-        std::fill(sums.begin(), sums.end(), 0.0);
-        accumulate_item_sums(R, 0, d.n_users, m.P.data(), k, sums.data());
+        accumulate_item_sums_by_movie(Rt, 0, d.n_items, m.P.data(), k, sums.data());
         solve_items_from_sums(sums.data(), item_counts, 0, d.n_items, m.Q.data(), k, opt.lambda);
         s.item_step_s = t.seconds();
 

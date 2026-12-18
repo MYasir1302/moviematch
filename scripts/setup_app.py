@@ -95,6 +95,15 @@ def main():
         raise SystemExit("--admin-password must have at least 8 characters")
 
     path = Config.DB_PATH
+    if path.exists() and not args.reset:
+        # Starting run.py before setup leaves an empty database; that one can be filled without --reset.
+        probe = db.connect(path)
+        db.init(probe)
+        empty = probe.execute("SELECT COUNT(*) FROM movies").fetchone()[0] == 0 and \
+            probe.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        probe.close()
+        if empty:
+            args.reset = True
     if path.exists():
         if not args.reset:
             raise SystemExit(f"{path} already exists; add --reset to rebuild it")

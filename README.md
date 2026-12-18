@@ -16,7 +16,9 @@ least squares (ALS) and recommends movies with the matrix–vector product
 | 2. Serial prototype | `mm_serial`, unit tests, results on ml-100k/1m/10m | Done |
 | 3. Parallel engine | `mm_engine` with OpenMP and MS-MPI, checked against serial | Done |
 | 4. Application | Flask web app around the engine | Done |
-| 5–7. Tests, performance, release | Test report, speedup graphs, manual | To do |
+| 5. Testing | 77 automated tests, test report | Done |
+| 6. Performance | 90 timed runs, graphs and analysis | Done |
+| 7. Release | final report, user manual, install guide | To do |
 
 ## Repository layout
 
@@ -103,6 +105,17 @@ python run.py
 Open http://127.0.0.1:5000. Log in as `admin` to train from the Admin page, or
 sign up as a viewer. `--reset` rebuilds the database. Tests:
 `python -m unittest tests.test_app -v`. Notes: `docs/phase4_application.md`.
+
+## Tests and benchmarks (Phases 5 and 6)
+
+```
+run_tests.bat                                   all 77 tests + parallel-vs-serial check
+python scripts\benchmark.py --out results\bench.csv          1/2/4/8 processes and threads, 3 datasets
+python scripts\benchmark.py --summary results\bench.csv      speedup and efficiency table
+python scripts\plot_benchmark.py results\bench.csv           speedup.png, efficiency.png, breakdown.png
+```
+
+Test report: `docs/phase5_test_report.md`.
 
 ## Real MovieLens data
 

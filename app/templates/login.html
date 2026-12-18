@@ -19,6 +19,10 @@
         <a href="{{ url_for('login') }}" class="{{ 'on' if mode != 'signup' }}" role="tab" aria-selected="{{ 'true' if mode != 'signup' else 'false' }}">Log in</a>
         <a href="{{ url_for('login', mode='signup') }}" class="{{ 'on' if mode == 'signup' }}" role="tab" aria-selected="{{ 'true' if mode == 'signup' else 'false' }}">Sign up</a>
       </div>
+      {% if no_data %}
+      <div class="flash error" role="alert">No movies have been imported yet. Stop the server and run
+        <code>python scripts\setup_app.py</code> first (see the README).</div>
+      {% endif %}
       <h2 style="font-size:28px">{{ 'Create your account' if mode == 'signup' else 'Welcome back' }}</h2>
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="mode" value="{{ mode }}">

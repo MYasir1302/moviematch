@@ -145,18 +145,19 @@ class TrainingManager:
             cmd = [*self.client.mpiexec, "-n", str(processes), str(self.client.engine), "train",
                    "--data", str(data_path), "--threads", str(threads), "--k", str(k), "--iters", str(iters),
                    "--lambda", str(lam), "--out", str(run_dir)]
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                    creationflags=_NO_WINDOW)
             tail = []
-            for line in proc.stdout:
-                tail = (tail + [line.rstrip()])[-15:]
-                m = _ITER_LINE.search(line)
-                if m:
-                    with self.lock:
-                        self.status["iterations"].append(
-                            {"iter": int(m.group(1)), "train_rmse": float(m.group(2)),
-                             "test_rmse": float(m.group(3))})
-            rc = proc.wait()
+            # "with" closes the pipe when the engine exits.
+            with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                  creationflags=_NO_WINDOW) as proc:
+                for line in proc.stdout:
+                    tail = (tail + [line.rstrip()])[-15:]
+                    m = _ITER_LINE.search(line)
+                    if m:
+                        with self.lock:
+                            self.status["iterations"].append(
+                                {"iter": int(m.group(1)), "train_rmse": float(m.group(2)),
+                                 "test_rmse": float(m.group(3))})
+                rc = proc.wait()
             log_path = run_dir / "log.json"
             if rc != 0 or not log_path.exists():
                 raise EngineError(f"training failed (exit code {rc}): " + " | ".join(t for t in tail if t)[-400:])

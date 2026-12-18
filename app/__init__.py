@@ -154,7 +154,8 @@ def create_app(overrides=None):
                     if nxt.startswith("/") and not nxt.startswith("//"):
                         return redirect(nxt)
                     return redirect(url_for("picks"))
-        return render_template("login.html", mode=mode, error=error,
+        no_data = get_db().execute("SELECT COUNT(*) FROM movies").fetchone()[0] == 0
+        return render_template("login.html", mode=mode, error=error, no_data=no_data,
                                username=request.form.get("username", ""))
 
     @app.route("/logout", methods=["POST"])

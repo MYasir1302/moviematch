@@ -21,3 +21,4 @@ instance/
 .vscode/
 .idea/
 *.swp
+release/

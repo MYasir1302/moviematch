@@ -18,7 +18,7 @@ least squares (ALS) and recommends movies with the matrix–vector product
 | 4. Application | Flask web app around the engine | Done |
 | 5. Testing | 77 automated tests, test report | Done |
 | 6. Performance | 90 timed runs, graphs and analysis | Done |
-| 7. Release | final report, user manual, install guide | To do |
+| 7. Release | final report, user manual, release package | Done |
 
 ## Repository layout
 
@@ -105,6 +105,13 @@ python run.py
 Open http://127.0.0.1:5000. Log in as `admin` to train from the Admin page, or
 sign up as a viewer. `--reset` rebuilds the database. Tests:
 `python -m unittest tests.test_app -v`. Notes: `docs/phase4_application.md`.
+
+## One-click demo and release (Phase 7)
+
+```
+start_demo.bat      first run: imports ml-1m (or the sample), asks for an admin password, trains; then starts the app
+make_release.bat    builds and packs release\MovieMatch_release.zip for another PC (needs only MS-MPI runtime + Python)
+```
 
 ## Tests and benchmarks (Phases 5 and 6)
 

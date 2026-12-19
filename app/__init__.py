@@ -158,6 +158,33 @@ def create_app(overrides=None):
         return render_template("login.html", mode=mode, error=error, no_data=no_data,
                                username=request.form.get("username", ""))
 
+    def password_problem(new, confirm):
+        if len(new) < 8:
+            return "The new password must have at least 8 characters."
+        if new != confirm:
+            return "The two new passwords do not match."
+        return None
+
+    @app.route("/account", methods=["GET", "POST"])
+    @login_required
+    def account():
+        user = current_user()
+        error = None
+        if request.method == "POST":
+            current = request.form.get("current", "")
+            new, confirm = request.form.get("new", ""), request.form.get("confirm", "")
+            if not check_password_hash(user["password_hash"], current):
+                error = "Your current password is wrong."
+            else:
+                error = password_problem(new, confirm)
+            if error is None:
+                con = get_db()
+                con.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new), user["id"]))
+                con.commit()
+                flash("Your password has been changed.", "ok")
+                return redirect(url_for("account"))
+        return render_template("account.html", error=error, count=rating_count(user["id"]))
+
     @app.route("/logout", methods=["POST"])
     def logout():
         session.clear()
@@ -333,7 +360,31 @@ def create_app(overrides=None):
         rows = con.execute(
             "SELECT m.title, m.year, m.genres, r.stars, r.rated_at FROM ratings r JOIN movies m ON m.id = r.movie_id "
             "WHERE r.user_id = ? ORDER BY r.rated_at DESC, m.title", (uid,)).fetchall()
-        return render_template("admin_user.html", account=account, rows=rows)
+        return render_template("admin_user.html", account=account, rows=rows, error=None)
+
+    @app.route("/admin/users/<int:uid>/password", methods=["POST"])
+    @admin_required
+    def admin_reset_password(uid):
+        con = get_db()
+        account = con.execute("SELECT id, username, is_admin, source, created_at FROM users WHERE id = ?",
+                              (uid,)).fetchone()
+        if account is None:
+            abort(404)
+        if account["source"] != "app":
+            abort(400, "imported MovieLens users cannot log in, so they have no password to reset")
+        if account["id"] == current_user()["id"]:
+            return redirect(url_for("account"))
+        error = password_problem(request.form.get("new", ""), request.form.get("confirm", ""))
+        if error is None:
+            con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                        (generate_password_hash(request.form["new"]), uid))
+            con.commit()
+            flash(f"Password for {account['username']} has been reset. Tell them the new password.", "ok")
+            return redirect(url_for("admin_user", uid=uid))
+        rows = con.execute(
+            "SELECT m.title, m.year, m.genres, r.stars, r.rated_at FROM ratings r JOIN movies m ON m.id = r.movie_id "
+            "WHERE r.user_id = ? ORDER BY r.rated_at DESC, m.title", (uid,)).fetchall()
+        return render_template("admin_user.html", account=account, rows=rows, error=error), 400
 
     @app.route("/admin/train", methods=["POST"])
     @admin_required

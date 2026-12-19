@@ -6,6 +6,24 @@
   <h1>{{ account.username }}</h1>
   <span class="small muted">{{ 'Admin' if account.is_admin else 'Viewer' }} · joined {{ account.created_at[:10] }} · {{ rows | length }} rating{{ '' if rows | length == 1 else 's' }}</span>
 </div>
+{% if account.source == 'app' %}
+<form class="panel" method="post" action="{{ url_for('admin_reset_password', uid=account.id) }}" style="max-width:560px">
+  <h2 style="font-size:20px">Reset password</h2>
+  {% if account.id == user.id %}
+    <span class="muted">This is your own account. Change your password on <a href="{{ url_for('account') }}">your account page</a>.</span>
+  {% else %}
+    <span class="small muted">Use this when {{ account.username }} has forgotten their password. Choose a new one and tell them; they can change it on their account page after logging in.</span>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+      <div class="field"><label for="n">New password</label><input id="n" name="new" type="password" autocomplete="new-password" required minlength="8"></div>
+      <div class="field"><label for="c">Type it again</label><input id="c" name="confirm" type="password" autocomplete="new-password" required minlength="8"></div>
+    </div>
+    {% if error %}<span class="err" role="alert">{{ error }}</span>{% endif %}
+    <button class="btn" type="submit" style="align-self:flex-start">Reset password</button>
+  {% endif %}
+</form>
+{% endif %}
+<h2 style="font-size:20px">Ratings</h2>
 {% if rows %}
 <div class="tablewrap">
   <table style="min-width:640px">

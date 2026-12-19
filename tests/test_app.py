@@ -210,6 +210,61 @@ class AppTest(unittest.TestCase):
         self.assertIn("★ 4.5", detail)
         self.assertEqual(a.get("/admin/users/999999").status_code, 404)
 
+    # --- passwords -------------------------------------------------------------
+
+    def test_11_change_own_password(self):
+        c, token, _ = self.login("viewer11", "oldpassword1", mode="signup")
+        bad = [({"current": "wrongpass1", "new": "newpassword1", "confirm": "newpassword1"}, "current password is wrong"),
+               ({"current": "oldpassword1", "new": "short", "confirm": "short"}, "at least 8 characters"),
+               ({"current": "oldpassword1", "new": "newpassword1", "confirm": "different1"}, "do not match")]
+        for form, msg in bad:
+            page = c.post("/account", data={**form, "csrf": token}).get_data(as_text=True)
+            self.assertIn(msg, page)
+        r = c.post("/account", data={"current": "oldpassword1", "new": "newpassword1", "confirm": "newpassword1",
+                                     "csrf": token}, follow_redirects=True)
+        self.assertIn("password has been changed", r.get_data(as_text=True))
+        self.assertEqual(self.login("viewer11", "oldpassword1")[2].status_code, 200)  # form shown again: refused
+        self.assertEqual(self.login("viewer11", "newpassword1")[2].status_code, 302)
+
+    def test_12_admin_resets_a_forgotten_password(self):
+        v, vtoken, _ = self.login("viewer12", "forgotten12", mode="signup")
+        uid = self.app_user_id("viewer12")
+        self.assertEqual(v.post(f"/admin/users/{uid}/password",
+                                data={"new": "x" * 8, "confirm": "x" * 8, "csrf": vtoken}).status_code, 403)
+        a, token, _ = self.login("admin", ADMIN_PW)
+        r = a.post(f"/admin/users/{uid}/password", data={"new": "resetpass12", "confirm": "nomatch12", "csrf": token})
+        self.assertEqual(r.status_code, 400)
+        r = a.post(f"/admin/users/{uid}/password", data={"new": "resetpass12", "confirm": "resetpass12",
+                                                         "csrf": token}, follow_redirects=True)
+        self.assertIn("Password for viewer12 has been reset", r.get_data(as_text=True))
+        self.assertEqual(self.login("viewer12", "forgotten12")[2].status_code, 200)
+        self.assertEqual(self.login("viewer12", "resetpass12")[2].status_code, 302)
+        ml = self.app_user_id("ml_1")
+        self.assertEqual(a.post(f"/admin/users/{ml}/password",
+                                data={"new": "x" * 8, "confirm": "x" * 8, "csrf": token}).status_code, 400)
+
+    def test_13_reset_script_for_a_forgotten_admin_password(self):
+        script = str(ROOT / "scripts" / "reset_password.py")
+        run = lambda *a: subprocess.run([sys.executable, script, *a], capture_output=True, text=True,
+                                        env=os.environ.copy())
+        self.assertNotEqual(run("nobody_here", "--password", "whatever12").returncode, 0)
+        self.assertNotEqual(run("admin", "--password", "short").returncode, 0)
+        r = run("admin", "--password", "brandnew123")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        try:
+            self.assertEqual(self.login("admin", ADMIN_PW)[2].status_code, 200)
+            self.assertEqual(self.login("admin", "brandnew123")[2].status_code, 302)
+        finally:
+            run("admin", "--password", ADMIN_PW)  # later tests log in with the original password
+
+    def app_user_id(self, username):
+        import sqlite3
+        con = sqlite3.connect(Path(TMP) / "moviematch.sqlite3")
+        try:
+            return con.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+        finally:
+            con.close()
+
 
 if __name__ == "__main__":
     unittest.main()

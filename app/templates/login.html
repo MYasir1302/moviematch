@@ -40,6 +40,7 @@
         <p class="muted small" style="text-align:center;margin:0">Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
       {% else %}
         <p class="muted small" style="text-align:center;margin:0">New here? <a href="{{ url_for('login', mode='signup') }}">Create an account</a></p>
+        <p class="muted small" style="text-align:center;margin:0">Forgot your password? Ask the admin to reset it.</p>
       {% endif %}
     </form>
   </section>

@@ -20,7 +20,7 @@
     {% if user.is_admin %}<a href="{{ url_for('admin') }}" class="{{ 'on' if request.endpoint in ('admin', 'admin_user') }}">Admin</a>{% endif %}
   </nav>
   <form class="who" method="post" action="{{ url_for('logout') }}">
-    <span>{{ user.username }}</span>·
+    <a href="{{ url_for('account') }}" title="Your account">{{ user.username }}</a>·
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <button class="linkbtn" type="submit">Log out</button>
   </form>

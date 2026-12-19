@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% block main %}
+<div class="row">
+  <h1>Your account</h1>
+  <span class="small muted">{{ user.username }} · {{ 'Admin' if user.is_admin else 'Viewer' }} · joined {{ user.created_at[:10] }} · {{ count }} movies rated</span>
+</div>
+<form class="panel" method="post" action="{{ url_for('account') }}" style="max-width:480px">
+  <h2 style="font-size:20px">Change password</h2>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="field"><label for="cur">Current password</label><input id="cur" name="current" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="n">New password (8 or more characters)</label><input id="n" name="new" type="password" autocomplete="new-password" required minlength="8"></div>
+  <div class="field"><label for="c">Type the new password again</label><input id="c" name="confirm" type="password" autocomplete="new-password" required minlength="8"></div>
+  {% if error %}<span class="err" role="alert">{{ error }}</span>{% endif %}
+  <button class="btn" type="submit" style="align-self:flex-start">Change password</button>
+</form>
+{% endblock %}

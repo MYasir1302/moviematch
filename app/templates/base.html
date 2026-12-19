@@ -17,7 +17,7 @@
     <a href="{{ url_for('picks') }}" class="{{ 'on' if request.endpoint in ('picks', 'onboarding') }}">My picks</a>
     <a href="{{ url_for('search') }}" class="{{ 'on' if request.endpoint == 'search' }}">All movies</a>
     <a href="{{ url_for('my_ratings') }}" class="{{ 'on' if request.endpoint == 'my_ratings' }}">My ratings</a>
-    {% if user.is_admin %}<a href="{{ url_for('admin') }}" class="{{ 'on' if request.endpoint == 'admin' }}">Admin</a>{% endif %}
+    {% if user.is_admin %}<a href="{{ url_for('admin') }}" class="{{ 'on' if request.endpoint in ('admin', 'admin_user') }}">Admin</a>{% endif %}
   </nav>
   <form class="who" method="post" action="{{ url_for('logout') }}">
     <span>{{ user.username }}</span>·

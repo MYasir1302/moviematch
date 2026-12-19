@@ -194,6 +194,22 @@ class AppTest(unittest.TestCase):
         self.assertIn("Failed: old model kept", page)
         self.assertEqual(page.count('tag good">Active'), before)
 
+    def test_10_admin_sees_accounts_and_their_ratings(self):
+        c, token, _ = self.login("viewer10", "viewerpass10", mode="signup")
+        self.rate(c, token, 3, 4.5)
+        self.assertEqual(c.get("/admin/users/1").status_code, 403)
+        a, _, _ = self.login("admin", ADMIN_PW)
+        page = a.get("/admin").get_data(as_text=True)
+        self.assertIn("Accounts", page)
+        self.assertIn("viewer10", page)
+        self.assertNotIn("scrypt:", page)
+        self.assertNotIn("pbkdf2:", page)
+        uid = re.search(r'href="/admin/users/(\d+)"><strong>viewer10<', page).group(1)
+        detail = a.get(f"/admin/users/{uid}").get_data(as_text=True)
+        self.assertIn("1 rating<", detail)
+        self.assertIn("★ 4.5", detail)
+        self.assertEqual(a.get("/admin/users/999999").status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

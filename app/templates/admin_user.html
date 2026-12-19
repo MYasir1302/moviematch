@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Admin: {{ account.username }}{% endblock %}
+{% block main %}
+<a href="{{ url_for('admin') }}" class="small">← Back to admin</a>
+<div class="row">
+  <h1>{{ account.username }}</h1>
+  <span class="small muted">{{ 'Admin' if account.is_admin else 'Viewer' }} · joined {{ account.created_at[:10] }} · {{ rows | length }} rating{{ '' if rows | length == 1 else 's' }}</span>
+</div>
+{% if rows %}
+<div class="tablewrap">
+  <table style="min-width:640px">
+    <thead><tr><th scope="col">Title</th><th scope="col">Year</th><th scope="col">Genres</th><th scope="col">Stars</th><th scope="col">Rated</th></tr></thead>
+    <tbody>
+      {% for m in rows %}
+      <tr>
+        <td><strong>{{ m.title }}</strong></td>
+        <td class="muted">{{ m.year or '—' }}</td>
+        <td class="muted">{{ m.genres | genres }}</td>
+        <td>★ {{ '%.1f' % m.stars }}</td>
+        <td class="muted">{{ m.rated_at[:16] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">This account hasn't rated any movies yet.</p>
+{% endif %}
+{% endblock %}

@@ -55,6 +55,30 @@
   </section>
 </div>
 <section style="display:flex;flex-direction:column;gap:12px">
+  <div class="row">
+    <h2>Accounts</h2>
+    <span class="small muted">{{ accounts | length }} made in the app · plus {{ '{:,}'.format(imported) }} imported MovieLens users (they cannot log in)</span>
+  </div>
+  <div class="tablewrap">
+    <table style="min-width:640px">
+      <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Ratings</th>
+        <th scope="col">Last rated</th><th scope="col">Joined</th></tr></thead>
+      <tbody>
+      {% for a in accounts %}
+        <tr>
+          <td><a href="{{ url_for('admin_user', uid=a.id) }}"><strong>{{ a.username }}</strong></a></td>
+          <td>{% if a.is_admin %}<span class="tag good">Admin</span>{% else %}<span class="tag">Viewer</span>{% endif %}</td>
+          <td>{{ a.n_ratings }}</td>
+          <td class="muted">{{ a.last_rated[:16] if a.last_rated else '—' }}</td>
+          <td class="muted">{{ a.created_at[:10] }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <span class="small muted">Click a username to see that account's ratings. Passwords are stored only as salted hashes, so nobody, including the admin, can read them.</span>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
   <h2>Run history</h2>
   {% if runs %}
   <div class="tablewrap">

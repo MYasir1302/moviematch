@@ -313,8 +313,27 @@ def create_app(overrides=None):
             "movies": con.execute("SELECT COUNT(*) FROM movies").fetchone()[0],
             "ratings": con.execute("SELECT COUNT(*) FROM ratings").fetchone()[0],
         }
+        # Accounts made in the app (imported MovieLens users are only counted; there are thousands).
+        accounts = con.execute(
+            "SELECT u.id, u.username, u.is_admin, u.created_at, COUNT(r.movie_id) AS n_ratings, "
+            "MAX(r.rated_at) AS last_rated FROM users u LEFT JOIN ratings r ON r.user_id = u.id "
+            "WHERE u.source = 'app' GROUP BY u.id ORDER BY u.created_at DESC").fetchall()
+        imported = con.execute("SELECT COUNT(*) FROM users WHERE source != 'app'").fetchone()[0]
         return render_template("admin.html", runs=runs_with_speedup(con), active=run, status=trainer.snapshot(),
-                               stats=stats)
+                               stats=stats, accounts=accounts, imported=imported)
+
+    @app.route("/admin/users/<int:uid>")
+    @admin_required
+    def admin_user(uid):
+        con = get_db()
+        account = con.execute("SELECT id, username, is_admin, source, created_at FROM users WHERE id = ?",
+                              (uid,)).fetchone()
+        if account is None:
+            abort(404)
+        rows = con.execute(
+            "SELECT m.title, m.year, m.genres, r.stars, r.rated_at FROM ratings r JOIN movies m ON m.id = r.movie_id "
+            "WHERE r.user_id = ? ORDER BY r.rated_at DESC, m.title", (uid,)).fetchall()
+        return render_template("admin_user.html", account=account, rows=rows)
 
     @app.route("/admin/train", methods=["POST"])
     @admin_required
